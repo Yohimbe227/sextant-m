@@ -24,6 +24,8 @@
     "containerMemory": "메모리 {{amounts}}"
   },
   "columns": {
+    "finishedJob": "해당 없음",
+    "noLimit": "제한 없음",
     "cpu": "CPU",
     "memory": "메모리"
   },

@@ -16,6 +16,7 @@ import {
   useNodeUsage,
   usePodUsage,
 } from "./hooks";
+import { podResourceAmounts } from "./requests";
 
 type Metric = "cpu" | "memory";
 
@@ -25,6 +26,16 @@ const MEMORY: Metric = "memory";
 
 function keyOf(pod: KubeObject): string {
   return podKey(pod.metadata?.namespace, pod.metadata?.name);
+}
+
+function isFinishedJobPod(pod: KubeObject): boolean {
+  const phase = status.get(pod, "status", "phase");
+  return (phase === "Succeeded" || phase === "Failed") && status.controllerOf(pod)?.kind === "Job";
+}
+
+function latestPodTableUsage(pod: KubeObject): PodUsage | undefined {
+  if (isFinishedJobPod(pod)) return undefined;
+  return latestPodUsage(activeCluster(), keyOf(pod));
 }
 
 // Filter-only leases of the existing poller's current snapshot, including unavailable data. No maps are copied,
@@ -53,6 +64,7 @@ function filterSnapshot<T>(snapshots: Map<ClusterId, Set<{ data: Map<string, T> 
 // While a poll loads or after it failed, a filter reads the last successful answer, as sorting does; with none at all
 // the column is not ready and its filters keep every row (paused) instead of hiding them all.
 function podFilterUsage(o: KubeObject, ctx: CellContext): PodUsage | undefined {
+  if (isFinishedJobPod(o)) return undefined;
   const snapshot = filterSnapshot(podFilterSnapshots, ctx.clusterId);
   return snapshot ? snapshot.get(keyOf(o)) : latestPodUsage(ctx.clusterId, keyOf(o));
 }
@@ -76,13 +88,30 @@ function NodeFilterObserver({ context, onChange }: { context: CellContext; onCha
   return null;
 }
 
+function FinishedJobCell() {
+  const { t } = useTranslation();
+  return <span className="mx-na">{t("metrics:columns.finishedJob")}</span>;
+}
+
 function PodUsageCell({ clusterId, pod, metric }: { clusterId: ClusterId; pod: KubeObject; metric: Metric }) {
+  const { t } = useTranslation();
   const metricsStatus = useMetricsStatus(clusterId);
   const usage = usePodUsage(clusterId);
-  if (usageUnavailable(metricsStatus, usage)) return <UnavailableCell clusterId={clusterId} />;
   const value = usage.data?.get(keyOf(pod))?.usage;
-  if (!value) return null;
-  return <span className="mx-value">{metric === "cpu" ? formatCpu(value.cpuMillicores) : formatBytes(value.memoryBytes)}</span>;
+  const used = metric === "cpu" ? value?.cpuMillicores : value?.memoryBytes;
+  const format = metric === "cpu" ? formatCpu : formatBytes;
+  const amounts = podResourceAmounts(pod)[metric];
+  const limit = amounts.limitSetOn === amounts.containers ? amounts.limit : undefined;
+  const usedText = used === undefined ? "—" : format(used);
+  const limitText = limit === undefined ? t("metrics:columns.noLimit") : format(limit);
+  const separator = " / ";
+  return (
+    <span className="mx-value">
+      {usageUnavailable(metricsStatus, usage) ? <UnavailableCell clusterId={clusterId} /> : usedText}
+      {separator}
+      <span className={limit === undefined ? "mx-no-limit" : undefined}>{limitText}</span>
+    </span>
+  );
 }
 
 /** Allocatable CPU (millicores) and memory (bytes) of a node: what its pods may be given (requests, scheduling). */
@@ -132,20 +161,20 @@ export const podColumns: ColumnDef[] = [
   {
     id: "cpu",
     titleKey: "metrics:columns.cpu",
-    width: "80px",
+    width: "150px",
     after: "containers",
-    value: (o) => latestPodUsage(activeCluster(), keyOf(o))?.usage.cpuMillicores,
+    value: (o) => latestPodTableUsage(o)?.usage.cpuMillicores,
     filter: { type: "number", unit: "cpu", value: (o, ctx) => podFilterUsage(o, ctx)?.usage.cpuMillicores, observer: PodFilterObserver, ready: podsReady },
-    render: (o, ctx) => <PodUsageCell clusterId={ctx.clusterId} pod={o} metric={CPU} />,
+    render: (o, ctx) => isFinishedJobPod(o) ? <FinishedJobCell /> : <PodUsageCell clusterId={ctx.clusterId} pod={o} metric={CPU} />,
   },
   {
     id: "memory",
     titleKey: "metrics:columns.memory",
-    width: "90px",
+    width: "170px",
     after: "cpu",
-    value: (o) => latestPodUsage(activeCluster(), keyOf(o))?.usage.memoryBytes,
+    value: (o) => latestPodTableUsage(o)?.usage.memoryBytes,
     filter: { type: "number", unit: "bytes", value: (o, ctx) => podFilterUsage(o, ctx)?.usage.memoryBytes, observer: PodFilterObserver, ready: podsReady },
-    render: (o, ctx) => <PodUsageCell clusterId={ctx.clusterId} pod={o} metric={MEMORY} />,
+    render: (o, ctx) => isFinishedJobPod(o) ? <FinishedJobCell /> : <PodUsageCell clusterId={ctx.clusterId} pod={o} metric={MEMORY} />,
   },
 ];
 

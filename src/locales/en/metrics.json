@@ -26,6 +26,8 @@
     "containerMemory": "Memory {{amounts}}"
   },
   "columns": {
+    "finishedJob": "N/A",
+    "noLimit": "No limit",
     "cpu": "CPU",
     "memory": "Memory"
   },

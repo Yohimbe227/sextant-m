@@ -3,6 +3,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.mx-no-limit {
+  color: var(--color-warning);
+}
+
 .mx-usage {
   display: inline-flex;
   align-items: center;

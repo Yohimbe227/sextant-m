@@ -28,6 +28,8 @@
     "containerMemory": "Memória {{amounts}}"
   },
   "columns": {
+    "finishedJob": "Não se aplica",
+    "noLimit": "Sem limite",
     "cpu": "CPU",
     "memory": "Memória"
   },

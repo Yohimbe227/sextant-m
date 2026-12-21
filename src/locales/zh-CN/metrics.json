@@ -24,6 +24,8 @@
     "containerMemory": "内存 {{amounts}}"
   },
   "columns": {
+    "finishedJob": "不适用",
+    "noLimit": "无限制",
     "cpu": "CPU",
     "memory": "内存"
   },

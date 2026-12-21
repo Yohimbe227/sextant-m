@@ -135,17 +135,50 @@ async function showTable(kind: typeof POD, obj: KubeObject) {
 }
 
 describe("CPU and Memory columns", () => {
-  it("pods: values from the current source, after Containers", async () => {
+  it("pods: usage from the current source with No limit, after Containers", async () => {
     serve(status(), { pods: [nginxUsage] });
     await showTable(POD, pod);
-    await waitFor(() => expect(firstRow()["CPU"]).toBe("3m"));
-    expect(firstRow()["Memory"]).toBe("34.0MiB");
+    await waitFor(() => expect(firstRow()["CPU"]).toBe("3m / No limit"));
+    expect(firstRow()["Memory"]).toBe("34.0MiB / No limit");
     const h = headers();
     expect(h.indexOf("CPU")).toBe(h.indexOf("Containers") + 1);
     expect(h.indexOf("Memory")).toBe(h.indexOf("CPU") + 1);
     // One request for the whole table, for the selected namespaces (all).
     expect(calls("metrics_pods")).toHaveLength(1);
     expect(calls("metrics_pods")[0]!.args).toEqual({ clusterId: "c1", namespaces: null });
+  });
+
+  it("pods: shows the sum only for resources limited on every container", async () => {
+    serve(status(), { pods: [nginxUsage] });
+    const limitedPod = {
+      ...pod,
+      spec: {
+        ...podJson.spec,
+        containers: [
+          { name: "nginx", resources: { limits: { cpu: "400m", memory: "512Mi" } } },
+          { name: "sidecar", resources: { limits: { cpu: "100m" } } },
+        ],
+      },
+    };
+    await showTable(POD, limitedPod);
+    await waitFor(() => expect(firstRow()["CPU"]).toBe("3m / 500m"));
+    expect(firstRow()["Memory"]).toBe("34.0MiB / No limit");
+  });
+
+  it.each(["Succeeded", "Failed"])("pods: shows N/A for a Job pod in phase %s", async (phase) => {
+    serve(status(), { pods: [nginxUsage] });
+    const jobPod = {
+      ...pod,
+      metadata: {
+        ...pod.metadata,
+        ownerReferences: [{ apiVersion: "batch/v1", kind: "Job", name: "nightly", controller: true }],
+      },
+      status: { phase },
+    };
+    await showTable(POD, jobPod);
+    await waitFor(() => expect(firstRow()["CPU"]).toBe("N/A"));
+    expect(firstRow()["Memory"]).toBe("N/A");
+    expect(calls("metrics_pods")).toHaveLength(0);
   });
 
   it("nodes: usage against allocatable, after Name", async () => {
@@ -159,10 +192,14 @@ describe("CPU and Memory columns", () => {
     expect(cpuCell).toBeInTheDocument();
   });
 
-  it("without any source the cells say n/a and open the cluster settings", async () => {
+  it("without a metrics source a pod still shows its limit and links to the cluster settings", async () => {
     serve(NOTHING);
-    await showTable(POD, pod);
-    await waitFor(() => expect(firstRow()["CPU"]).toBe("n/a"));
+    await showTable(POD, {
+      ...pod,
+      spec: { ...podJson.spec, containers: [{ name: "nginx", resources: { limits: { memory: "512Mi" } } }] },
+    });
+    await waitFor(() => expect(firstRow()["CPU"]).toBe("n/a / No limit"));
+    expect(firstRow()["Memory"]).toBe("n/a / 512MiB");
     const cell = screen.getAllByTitle("Metrics are unavailable")[0]!;
     fireEvent.click(cell);
     expect(useClustersStore.getState().settingsFor).toBe("c1");

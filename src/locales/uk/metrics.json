@@ -30,6 +30,8 @@
     "containerMemory": "Пам'ять {{amounts}}"
   },
   "columns": {
+    "finishedJob": "Н/Д",
+    "noLimit": "Без ліміту",
     "cpu": "CPU",
     "memory": "Пам'ять"
   },

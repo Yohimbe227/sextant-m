@@ -24,6 +24,8 @@
     "containerMemory": "記憶體 {{amounts}}"
   },
   "columns": {
+    "finishedJob": "不適用",
+    "noLimit": "無限制",
     "cpu": "CPU",
     "memory": "記憶體"
   },

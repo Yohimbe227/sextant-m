@@ -26,6 +26,8 @@
     "containerMemory": "Bellek {{amounts}}"
   },
   "columns": {
+    "finishedJob": "Uygulanamaz",
+    "noLimit": "Sınır yok",
     "cpu": "CPU",
     "memory": "Bellek"
   },
